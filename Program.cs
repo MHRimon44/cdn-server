@@ -39,15 +39,24 @@ app.MapGet("/__proxy/health", () => Results.Ok(new { environment = environmentNa
 // Only image paths are forwarded to the backend, unchanged. Any other path gets 404 from this server.
 app.MapMethods("/Images/{**imagePath}", ["GET", "HEAD"], async (HttpContext httpContext, IHttpForwarder httpForwarder, ILogger<Program> logger) =>
 {
+    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
     var forwarderError = await httpForwarder.SendAsync(
         httpContext, originBaseUrl, originHttpClient, forwarderRequestConfig, originRequestTransformer);
+
+    var requestPath = httpContext.Request.Path + httpContext.Request.QueryString;
 
     if (forwarderError != ForwarderError.None)
     {
         var errorDetails = httpContext.GetForwarderErrorFeature()?.Exception;
-        logger.LogWarning(errorDetails, "Forwarding failed ({ForwarderError}): {Method} {Path}",
-            forwarderError, httpContext.Request.Method, httpContext.Request.Path);
+        logger.LogWarning(errorDetails, "FAILED ({ForwarderError}) {Path} in {ElapsedMs} ms",
+            forwarderError, requestPath, stopwatch.ElapsedMilliseconds);
+        return;
     }
+
+    // Like console.log in RN: one line per image request.
+    logger.LogInformation("{StatusCode} {Path} | {ContentType} | {ElapsedMs} ms",
+        httpContext.Response.StatusCode, requestPath, httpContext.Response.ContentType, stopwatch.ElapsedMilliseconds);
 });
 
 app.Run();
