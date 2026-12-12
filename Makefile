@@ -37,7 +37,7 @@ publish:         ## Build release files into ./publish (set ASPNETCORE_ENVIRONME
 stop:            ## Stop the server (port 5099)
 	@lsof -ti tcp:$(SERVER_PORT) | xargs kill 2>/dev/null && echo "stopped" || echo "not running"
 
-health:          ## Show which environment/backend is running
+health:          ## Check the server is running (environment + backend are in the startup log)
 	@curl -s localhost:$(SERVER_PORT)/__proxy/health && echo || echo "not running"
 
 android:         ## Let a USB Android phone reach this server at localhost:$(SERVER_PORT)

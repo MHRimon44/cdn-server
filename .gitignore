@@ -478,3 +478,6 @@ $RECYCLE.BIN/
 *.swp
 data/
 publish/
+
+# per-environment keys (.env.development / .env.staging / .env.production)
+.env.*
