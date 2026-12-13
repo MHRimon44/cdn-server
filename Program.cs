@@ -5,7 +5,6 @@ using Yarp.ReverseProxy.Forwarder;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Keys come from .env.development / .env.staging / .env.production (like RN). These files are not in git.
 var envFilePath = Path.Combine(builder.Environment.ContentRootPath, $".env.{builder.Environment.EnvironmentName.ToLowerInvariant()}");
 if (File.Exists(envFilePath))
 {
@@ -25,6 +24,7 @@ builder.Services.AddOptions<CdnOptions>()
     .Validate(cdnOptions => Uri.IsWellFormedUriString(cdnOptions.OriginBaseUrl, UriKind.Absolute), "Cdn:OriginBaseUrl is missing")
     .Validate(cdnOptions => cdnOptions.ImageToken.SigningKeys.Count > 0 && cdnOptions.ImageToken.SigningKeys.All(signingKey => signingKey.Length >= 32),
         $"SIGNING_KEY (32+ characters) is missing in {Path.GetFileName(envFilePath)}")
+    .Validate(cdnOptions => cdnOptions.WebpConversion.Quality is >= 1 and <= 100, "Cdn:WebpConversion:Quality must be 1-100")
     .Validate(cdnOptions => cdnOptions.ImageToken.AppKeys.Count > 0 && cdnOptions.ImageToken.AppKeys.All(appKey => appKey.Length >= 16),
         $"APP_KEY (16+ characters) is missing in {Path.GetFileName(envFilePath)}")
     .ValidateOnStart();
@@ -39,27 +39,24 @@ var originBaseUrl = cdnOptions.OriginBaseUrl;
 var environmentName = app.Environment.EnvironmentName;
 app.Logger.LogInformation("Environment: {EnvironmentName} | Forwarding to: {OriginBaseUrl} | Enforce image token: {EnforceToken} | Token lifetime: {LifetimeMinutes} min",
     environmentName, originBaseUrl, cdnOptions.ImageToken.EnforceToken, cdnOptions.ImageToken.LifetimeMinutes);
+app.Logger.LogInformation("WebP conversion (jpg/jpeg/png/tiff/avif): {WebpEnabled} | Quality: {WebpQuality} | Max source: {MaxSourceMegabytes} MB, {MaxMegapixels} megapixels",
+    cdnOptions.WebpConversion.Enabled, cdnOptions.WebpConversion.Quality, cdnOptions.WebpConversion.MaxSourceMegabytes, cdnOptions.WebpConversion.MaxMegapixels);
 
-// One shared connection pool to the backend. No redirects, cookies or decompression:
-// the app receives exactly what the backend sends.
 var originHttpClient = new HttpMessageInvoker(new SocketsHttpHandler
 {
     UseProxy = false,
     AllowAutoRedirect = false,
     AutomaticDecompression = DecompressionMethods.None,
     UseCookies = false,
-    ActivityHeadersPropagator = null, // don't add a traceparent header the app didn't send
+    ActivityHeadersPropagator = null,
     EnableMultipleHttp2Connections = true,
     ConnectTimeout = TimeSpan.FromSeconds(15),
 });
 var forwarderRequestConfig = new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromSeconds(100) };
-var originRequestTransformer = new OriginRequestTransformer();
+var originRequestTransformer = new OriginRequestTransformer(new WebpImageConverter(cdnOptions.WebpConversion));
 
-// Proxy's own health check. Unusual path so it never hides a backend route.
-// Says only "ok": the environment and backend address are in the startup log, not public.
 app.MapGet("/__proxy/health", () => Results.Ok(new { status = "ok" }));
 
-// App asks for an image token. Needs the app key in X-App-Key.
 app.MapPost("/__proxy/token", (HttpContext httpContext, ImageTokenService imageTokenService, ILogger<Program> logger) =>
 {
     httpContext.Response.Headers.CacheControl = "no-store";
@@ -77,7 +74,6 @@ app.MapPost("/__proxy/token", (HttpContext httpContext, ImageTokenService imageT
     return Results.Ok(imageTokenResponse);
 });
 
-// Only image paths are forwarded to the backend, unchanged. Any other path gets 404 from this server.
 app.MapMethods("/Images/{**imagePath}", ["GET", "HEAD"], async (
     HttpContext httpContext, IHttpForwarder httpForwarder, ImageTokenService imageTokenService, ILogger<Program> logger) =>
 {
@@ -105,9 +101,11 @@ app.MapMethods("/Images/{**imagePath}", ["GET", "HEAD"], async (
         return;
     }
 
-    // Like console.log in RN: one line per image request.
-    logger.LogInformation("{StatusCode} {Path} | {ContentType} | {ElapsedMs} ms | token {TokenCheckResult}",
-        httpContext.Response.StatusCode, requestPath, httpContext.Response.ContentType, stopwatch.ElapsedMilliseconds, tokenCheckResult);
+    var imageResult = httpContext.Items[OriginRequestTransformer.WebpOutcomeItemKey] as string ?? httpContext.Response.ContentType ?? "no body";
+
+    var imageLogLevel = imageResult.Contains("sent original") ? LogLevel.Warning : LogLevel.Information;
+    logger.Log(imageLogLevel, "{StatusCode} {Path} | {ImageResult} | {ElapsedMs} ms | token {TokenCheckResult}",
+        httpContext.Response.StatusCode, requestPath, imageResult, stopwatch.ElapsedMilliseconds, tokenCheckResult);
 });
 
 app.Run();

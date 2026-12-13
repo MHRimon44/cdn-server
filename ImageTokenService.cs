@@ -10,7 +10,6 @@ public record ImageTokenResponse(string Token, DateTimeOffset ExpiresAt);
 
 public enum ImageTokenCheckResult { Valid, Missing, Invalid }
 
-/// Creates and checks the short-lived JWT the app sends in the X-Image-Token header.
 public class ImageTokenService
 {
     public const string ImageTokenHeaderName = "X-Image-Token";
