@@ -37,10 +37,12 @@ var app = builder.Build();
 var cdnOptions = app.Services.GetRequiredService<IOptions<CdnOptions>>().Value;
 var originBaseUrl = cdnOptions.OriginBaseUrl;
 var environmentName = app.Environment.EnvironmentName;
+
+//logger
 // app.Logger.LogInformation("Environment: {EnvironmentName} | Forwarding to: {OriginBaseUrl} | Enforce image token: {EnforceToken} | Token lifetime: {LifetimeMinutes} min",
-    // environmentName, originBaseUrl, cdnOptions.ImageToken.EnforceToken, cdnOptions.ImageToken.LifetimeMinutes);
+//     environmentName, originBaseUrl, cdnOptions.ImageToken.EnforceToken, cdnOptions.ImageToken.LifetimeMinutes);
 // app.Logger.LogInformation("WebP conversion (jpg/jpeg/png/tiff/avif): {WebpEnabled} | Quality: {WebpQuality} | Max source: {MaxSourceMegabytes} MB, {MaxMegapixels} megapixels",
-    // cdnOptions.WebpConversion.Enabled, cdnOptions.WebpConversion.Quality, cdnOptions.WebpConversion.MaxSourceMegabytes, cdnOptions.WebpConversion.MaxMegapixels);
+//     cdnOptions.WebpConversion.Enabled, cdnOptions.WebpConversion.Quality, cdnOptions.WebpConversion.MaxSourceMegabytes, cdnOptions.WebpConversion.MaxMegapixels);
 
 var originHttpClient = new HttpMessageInvoker(new SocketsHttpHandler
 {
@@ -64,12 +66,13 @@ app.MapPost("/__proxy/token", (HttpContext httpContext, ImageTokenService imageT
     var givenAppKey = httpContext.Request.Headers[ImageTokenService.AppKeyHeaderName].ToString();
     if (!imageTokenService.IsValidAppKey(givenAppKey))
     {
+        //logger
         // logger.LogWarning("TOKEN REJECTED (wrong app key) from {RemoteIp}", httpContext.Connection.RemoteIpAddress);
         return Results.Unauthorized();
     }
 
     var imageTokenResponse = imageTokenService.CreateToken();
-
+    //logger
     // logger.LogInformation("TOKEN ISSUED, expires {ExpiresAt}", imageTokenResponse.ExpiresAt);
     return Results.Ok(imageTokenResponse);
 });
@@ -77,6 +80,7 @@ app.MapPost("/__proxy/token", (HttpContext httpContext, ImageTokenService imageT
 app.MapMethods("/Images/{**imagePath}", ["GET", "HEAD"], async (
     HttpContext httpContext, IHttpForwarder httpForwarder, ImageTokenService imageTokenService, ILogger<Program> logger) =>
 {
+    //commmentout
     // var stopwatch = System.Diagnostics.Stopwatch.StartNew();
     // var requestPath = httpContext.Request.Path + httpContext.Request.QueryString;
 
@@ -85,6 +89,7 @@ app.MapMethods("/Images/{**imagePath}", ["GET", "HEAD"], async (
 
     if (tokenCheckResult != ImageTokenCheckResult.Valid && imageTokenService.EnforceToken)
     {
+        //logger
         // logger.LogWarning("401 {Path} | token {TokenCheckResult}", requestPath, tokenCheckResult);
         httpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
         return;
@@ -95,17 +100,18 @@ app.MapMethods("/Images/{**imagePath}", ["GET", "HEAD"], async (
 
     if (forwarderError != ForwarderError.None)
     {
+        //logger
         // var errorDetails = httpContext.GetForwarderErrorFeature()?.Exception;
         // logger.LogWarning(errorDetails, "FAILED ({ForwarderError}) {Path} in {ElapsedMs} ms",
-            // forwarderError, requestPath, stopwatch.ElapsedMilliseconds);
+        // forwarderError, requestPath, stopwatch.ElapsedMilliseconds);
         return;
     }
-
+    //logger
     // var imageResult = httpContext.Items[OriginRequestTransformer.WebpOutcomeItemKey] as string ?? httpContext.Response.ContentType ?? "no body";
 
     // var imageLogLevel = imageResult.Contains("sent original") ? LogLevel.Warning : LogLevel.Information;
     // logger.Log(imageLogLevel, "{StatusCode} {Path} | {ImageResult} | {ElapsedMs} ms | token {TokenCheckResult}",
-        // httpContext.Response.StatusCode, requestPath, imageResult, stopwatch.ElapsedMilliseconds, tokenCheckResult);
+    // httpContext.Response.StatusCode, requestPath, imageResult, stopwatch.ElapsedMilliseconds, tokenCheckResult);
 });
 
 app.Run();
