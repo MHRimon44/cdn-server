@@ -1,7 +1,10 @@
 using System.Net;
+using SaraCdn.ImageTokens;
+using SaraCdn.WebpConversion;
 using Yarp.ReverseProxy.Forwarder;
 
-namespace SaraCdn;
+namespace SaraCdn.Proxy;
+
 public class OriginRequestTransformer : HttpTransformer
 {
     public const string WebpOutcomeItemKey = "WebpOutcome";
@@ -25,7 +28,7 @@ public class OriginRequestTransformer : HttpTransformer
     {
         await base.TransformRequestAsync(httpContext, originRequest, originBaseUrl, cancellationToken);
         originRequest.Headers.Host = null;
-        originRequest.Headers.Remove(ImageTokenService.ImageTokenHeaderName);
+        originRequest.Headers.Remove(CdnHeaderNames.ImageToken);
 
         if (webpImageConverter.Enabled && HttpMethods.IsHead(httpContext.Request.Method))
         {

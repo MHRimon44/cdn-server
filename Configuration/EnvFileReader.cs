@@ -1,4 +1,4 @@
-namespace SaraCdn;
+namespace SaraCdn.Configuration;
 
 /// Reads the single .env file. Lines starting with # are ignored, so only the uncommented block counts.
 /// Stops the server with a clear message when the file is missing, a value is empty, or two blocks are uncommented.

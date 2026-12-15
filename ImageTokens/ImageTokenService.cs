@@ -3,18 +3,12 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using SaraCdn.Configuration;
 
-namespace SaraCdn;
-
-public record ImageTokenResponse(string Token, DateTimeOffset ExpiresAt);
-
-public enum ImageTokenCheckResult { Valid, Missing, Invalid }
+namespace SaraCdn.ImageTokens;
 
 public class ImageTokenService
 {
-    public const string ImageTokenHeaderName = "X-Image-Token";
-    public const string AppKeyHeaderName = "X-App-Key";
-
     private readonly ImageTokenOptions imageTokenOptions;
     private readonly JsonWebTokenHandler jsonWebTokenHandler = new();
     private readonly SigningCredentials signingCredentials;

@@ -1,7 +1,8 @@
 using Microsoft.OpenApi.Models;
+using SaraCdn.ImageTokens;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
-namespace SaraCdn;
+namespace SaraCdn.Swagger;
 
 /// Adds the input fields Swagger needs to test this server. The handlers read these headers from HttpContext,
 /// so Swagger can't find them on its own. Only used when Swagger is on; it doesn't change how requests are handled.
@@ -13,7 +14,7 @@ public class SwaggerTestFieldsFilter : IOperationFilter
 
         if (relativePath.StartsWith("__proxy/token"))
         {
-            AddParameterIfMissing(operation, ImageTokenService.AppKeyHeaderName, ParameterLocation.Header,
+            AddParameterIfMissing(operation, CdnHeaderNames.AppKey, ParameterLocation.Header,
                 "APP_KEY of this server's environment");
         }
 
@@ -27,7 +28,7 @@ public class SwaggerTestFieldsFilter : IOperationFilter
             {
                 [new OpenApiSecurityScheme
                 {
-                    Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = ImageTokenService.ImageTokenHeaderName },
+                    Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = CdnHeaderNames.ImageToken },
                 }] = [],
             });
         }

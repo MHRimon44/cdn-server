@@ -1,9 +1,9 @@
 using System.Text;
+using Microsoft.Extensions.Options;
 using NetVips;
+using SaraCdn.Configuration;
 
-namespace SaraCdn;
-
-public record WebpConversionResult(byte[]? WebpBytes, string Outcome);
+namespace SaraCdn.WebpConversion;
 
 public class WebpImageConverter
 {
@@ -26,9 +26,9 @@ public class WebpImageConverter
         Cache.Max = 0;
     }
 
-    public WebpImageConverter(WebpConversionOptions webpConversionOptions)
+    public WebpImageConverter(IOptions<CdnOptions> cdnOptions)
     {
-        this.webpConversionOptions = webpConversionOptions;
+        webpConversionOptions = cdnOptions.Value.WebpConversion;
     }
 
     public bool Enabled => webpConversionOptions.Enabled;
