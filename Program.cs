@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.Extensions.Options;
+using Microsoft.OpenApi.Models;
 using SaraCdn;
 using Yarp.ReverseProxy.Forwarder;
 
@@ -32,6 +33,27 @@ builder.Services.AddOptions<CdnOptions>()
 builder.Services.AddSingleton<ImageTokenService>();
 builder.Services.AddHttpForwarder();
 
+// Swagger: a test page at /swagger. On only where "Swagger:Enabled" is true (Development, Staging), off in Production.
+var swaggerEnabled = builder.Configuration.GetValue<bool>("Swagger:Enabled");
+if (swaggerEnabled)
+{
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddSwaggerGen(swaggerOptions =>
+    {
+        swaggerOptions.SwaggerDoc("v1", new OpenApiInfo { Title = "Sara CDN", Version = "v1" });
+
+        // "Authorize" button: paste the image token once, every image test sends it in X-Image-Token.
+        swaggerOptions.AddSecurityDefinition(ImageTokenService.ImageTokenHeaderName, new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.ApiKey,
+            In = ParameterLocation.Header,
+            Name = ImageTokenService.ImageTokenHeaderName,
+            Description = "Token from POST /__proxy/token",
+        });
+        swaggerOptions.OperationFilter<SwaggerTestFieldsFilter>();
+    });
+}
+
 var app = builder.Build();
 
 var cdnOptions = app.Services.GetRequiredService<IOptions<CdnOptions>>().Value;
@@ -57,7 +79,20 @@ var originHttpClient = new HttpMessageInvoker(new SocketsHttpHandler
 var forwarderRequestConfig = new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromSeconds(100) };
 var originRequestTransformer = new OriginRequestTransformer(new WebpImageConverter(cdnOptions.WebpConversion));
 
-app.MapGet("/__proxy/health", () => Results.Ok(new { status = "ok" }));
+if (swaggerEnabled)
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(swaggerUiOptions =>
+    {
+        swaggerUiOptions.DocumentTitle = $"Sara CDN ({environmentName})";
+        // Swagger writes "/" inside imagePath as %2F; turn it back into "/" so the real image path is requested.
+        swaggerUiOptions.UseRequestInterceptor("(request) => { request.url = request.url.replace(/%2F/gi, '/'); return request; }");
+    });
+}
+
+app.MapGet("/__proxy/health", () => Results.Ok(new { status = "ok" }))
+    .WithTags("Test")
+    .WithSummary("Is the server running? Returns {\"status\":\"ok\"}");
 
 app.MapPost("/__proxy/token", (HttpContext httpContext, ImageTokenService imageTokenService, ILogger<Program> logger) =>
 {
@@ -75,7 +110,11 @@ app.MapPost("/__proxy/token", (HttpContext httpContext, ImageTokenService imageT
     //logger
     // logger.LogInformation("TOKEN ISSUED, expires {ExpiresAt}", imageTokenResponse.ExpiresAt);
     return Results.Ok(imageTokenResponse);
-});
+})
+    .WithTags("Test")
+    .WithSummary("Get an image token. Needs the app key in X-App-Key.")
+    .Produces<ImageTokenResponse>()
+    .Produces(StatusCodes.Status401Unauthorized);
 
 app.MapMethods("/Images/{**imagePath}", ["GET", "HEAD"], async (
     HttpContext httpContext, IHttpForwarder httpForwarder, ImageTokenService imageTokenService, ILogger<Program> logger) =>
@@ -112,6 +151,11 @@ app.MapMethods("/Images/{**imagePath}", ["GET", "HEAD"], async (
     // var imageLogLevel = imageResult.Contains("sent original") ? LogLevel.Warning : LogLevel.Information;
     // logger.Log(imageLogLevel, "{StatusCode} {Path} | {ImageResult} | {ElapsedMs} ms | token {TokenCheckResult}",
     // httpContext.Response.StatusCode, requestPath, imageResult, stopwatch.ElapsedMilliseconds, tokenCheckResult);
-});
+})
+    .WithTags("Test")
+    .WithSummary("Load an image through the CDN. jpg/jpeg/png/tiff/avif come back as WebP.")
+    .Produces(StatusCodes.Status200OK, contentType: "image/webp")
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status404NotFound);
 
 app.Run();
