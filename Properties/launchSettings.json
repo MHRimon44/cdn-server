@@ -1,29 +1,10 @@
 {
   "$schema": "https://json.schemastore.org/launchsettings.json",
   "profiles": {
-    "dev": {
+    "run": {
       "commandName": "Project",
       "dotnetRunMessages": true,
-      "applicationUrl": "http://0.0.0.0:5099",
-      "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
-      }
-    },
-    "stage": {
-      "commandName": "Project",
-      "dotnetRunMessages": true,
-      "applicationUrl": "http://0.0.0.0:5099",
-      "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Staging"
-      }
-    },
-    "prod": {
-      "commandName": "Project",
-      "dotnetRunMessages": true,
-      "applicationUrl": "http://0.0.0.0:5099",
-      "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Production"
-      }
+      "applicationUrl": "http://0.0.0.0:5099"
     }
   }
 }

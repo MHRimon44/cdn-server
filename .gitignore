@@ -479,5 +479,5 @@ $RECYCLE.BIN/
 data/
 publish/
 
-# per-environment keys (.env.development / .env.staging / .env.production)
+# old per-environment key files (now one .env, ignored above)
 .env.*

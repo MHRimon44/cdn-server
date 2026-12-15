@@ -4,36 +4,36 @@ using Microsoft.OpenApi.Models;
 using SaraCdn;
 using Yarp.ReverseProxy.Forwarder;
 
-var builder = WebApplication.CreateBuilder(args);
+// All settings come from ONE .env file next to the app (exactly one block uncommented, like the app's .env).
+// It decides the environment too, so IIS's default "Production" can't override it.
+var envFileValues = EnvFileReader.Read();
 
-var envFilePath = Path.Combine(builder.Environment.ContentRootPath, $".env.{builder.Environment.EnvironmentName.ToLowerInvariant()}");
-if (File.Exists(envFilePath))
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
-    var envValues = File.ReadAllLines(envFilePath)
-        .Where(line => line.Contains('=') && !line.TrimStart().StartsWith('#'))
-        .Select(line => line.Split('=', 2))
-        .ToDictionary(parts => parts[0].Trim(), parts => parts[1].Trim());
+    Args = args,
+    EnvironmentName = envFileValues["ENVIRONMENT"],
+});
 
-    var keysFromEnvFile = new Dictionary<string, string?>();
-    if (envValues.TryGetValue("SIGNING_KEY", out var signingKey)) keysFromEnvFile["Cdn:ImageToken:SigningKeys:0"] = signingKey;
-    if (envValues.TryGetValue("APP_KEY", out var appKey)) keysFromEnvFile["Cdn:ImageToken:AppKeys:0"] = appKey;
-    builder.Configuration.AddInMemoryCollection(keysFromEnvFile);
-}
+builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+{
+    ["Cdn:OriginBaseUrl"] = envFileValues["ORIGIN_BASE_URL"],
+    ["Cdn:ImageToken:AppKeys:0"] = envFileValues["APP_KEY"],
+    ["Cdn:ImageToken:SigningKeys:0"] = envFileValues["SIGNING_KEY"],
+    ["Swagger:Enabled"] = envFileValues.GetValueOrDefault("SWAGGER_ENABLED", "false"),
+});
 
 builder.Services.AddOptions<CdnOptions>()
     .Bind(builder.Configuration.GetSection("Cdn"))
-    .Validate(cdnOptions => Uri.IsWellFormedUriString(cdnOptions.OriginBaseUrl, UriKind.Absolute), "Cdn:OriginBaseUrl is missing")
-    .Validate(cdnOptions => cdnOptions.ImageToken.SigningKeys.Count > 0 && cdnOptions.ImageToken.SigningKeys.All(signingKey => signingKey.Length >= 32),
-        $"SIGNING_KEY (32+ characters) is missing in {Path.GetFileName(envFilePath)}")
+    .Validate(cdnOptions => Uri.IsWellFormedUriString(cdnOptions.OriginBaseUrl, UriKind.Absolute), "ORIGIN_BASE_URL in .env is not a valid URL")
+    .Validate(cdnOptions => cdnOptions.ImageToken.SigningKeys.All(signingKey => signingKey.Length >= 32), "SIGNING_KEY in .env must be 32+ characters")
+    .Validate(cdnOptions => cdnOptions.ImageToken.AppKeys.All(appKey => appKey.Length >= 16), "APP_KEY in .env must be 16+ characters")
     .Validate(cdnOptions => cdnOptions.WebpConversion.Quality is >= 1 and <= 100, "Cdn:WebpConversion:Quality must be 1-100")
-    .Validate(cdnOptions => cdnOptions.ImageToken.AppKeys.Count > 0 && cdnOptions.ImageToken.AppKeys.All(appKey => appKey.Length >= 16),
-        $"APP_KEY (16+ characters) is missing in {Path.GetFileName(envFilePath)}")
     .ValidateOnStart();
 
 builder.Services.AddSingleton<ImageTokenService>();
 builder.Services.AddHttpForwarder();
 
-// Swagger: a test page at /swagger. On only where "Swagger:Enabled" is true (Development, Staging), off in Production.
+// Swagger: a test page at /swagger. On only when SWAGGER_ENABLED=true in .env.
 var swaggerEnabled = builder.Configuration.GetValue<bool>("Swagger:Enabled");
 if (swaggerEnabled)
 {
@@ -59,6 +59,10 @@ var app = builder.Build();
 var cdnOptions = app.Services.GetRequiredService<IOptions<CdnOptions>>().Value;
 var originBaseUrl = cdnOptions.OriginBaseUrl;
 var environmentName = app.Environment.EnvironmentName;
+
+// One line at startup, so after deploying you can see which .env block is active (only the start of the key is shown).
+app.Logger.LogInformation("Using .env -> {EnvironmentName} | {OriginBaseUrl} | app key {AppKeyStart}... | swagger {SwaggerState}",
+    environmentName, originBaseUrl, envFileValues["APP_KEY"][..6], swaggerEnabled ? "on" : "off");
 
 //logger
 // app.Logger.LogInformation("Environment: {EnvironmentName} | Forwarding to: {OriginBaseUrl} | Enforce image token: {EnforceToken} | Token lifetime: {LifetimeMinutes} min",

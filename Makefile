@@ -1,26 +1,22 @@
 SERVER_PORT    ?= 5099
 PUBLISH_FOLDER ?= publish
 
-.PHONY: help dev stage prod watch build clean rebuild publish stop health android
+.PHONY: help run watch env build clean rebuild publish stop health android
 
 help:            ## Show all commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
 
-dev:             ## Run with DEV backend   (dev-api.saraemart.com)
+run:             ## Run the server. The uncommented block in .env decides dev / stage / prod
+	@$(MAKE) -s env
 	@$(MAKE) -s android
-	dotnet run --launch-profile dev
+	dotnet run --launch-profile run
 
-stage:           ## Run with STAGE backend (prod.saraemart.com)
+watch:           ## Run with auto-restart on code change
 	@$(MAKE) -s android
-	dotnet run --launch-profile stage
+	dotnet watch run --launch-profile run
 
-prod:            ## Run with PROD backend  (prod.saralifestyle.com)
-	@$(MAKE) -s android
-	dotnet run --launch-profile prod
-
-watch:           ## Run DEV with auto-restart on code change
-	@$(MAKE) -s android
-	dotnet watch run --launch-profile dev
+env:             ## Show which .env block is active (keys hidden)
+	@grep -E '^(ENVIRONMENT|ORIGIN_BASE_URL|SWAGGER_ENABLED)=' .env | sed 's/^/  .env -> /' || echo "  .env missing or no block uncommented"
 
 build:           ## Build
 	dotnet build
@@ -31,7 +27,8 @@ clean:           ## Delete build output
 
 rebuild: clean build  ## Clean + build
 
-publish:         ## Build release files into ./publish (set ASPNETCORE_ENVIRONMENT on the server)
+publish:         ## Build release files into ./publish (includes .env: check the active block first!)
+	@echo "Publishing with:"; $(MAKE) -s env
 	dotnet publish -c Release -o $(PUBLISH_FOLDER)
 
 stop:            ## Stop the server (port 5099)

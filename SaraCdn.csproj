@@ -15,9 +15,9 @@
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
 
-  <!-- Copy the .env files next to the app when publishing, so the server finds its keys. -->
+  <!-- Copy the single .env next to SaraCdn.dll when publishing, so the server finds its settings. -->
   <ItemGroup>
-    <None Include=".env.*" CopyToPublishDirectory="PreserveNewest" />
+    <None Include=".env" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
